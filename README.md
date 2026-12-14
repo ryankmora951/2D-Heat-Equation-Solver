@@ -201,4 +201,4 @@ Profiled with Nsight Compute:
 
 ## License
 
-[Choose a license, for example MIT]
+MIT license
