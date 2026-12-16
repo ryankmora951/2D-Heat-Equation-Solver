@@ -1,21 +1,33 @@
-#include <cstdio>     // C++ preprocessor directive that supports the C standard input and output library
-#include <vector>     // preprocessor directive that tells the compiler to import the standard library's std::vector containter to create and use resizable arrays
+#include <cstdio>
+#include <vector>
 
 int main() {
-    const int N = 8;                     // grid is N * N
-    std::vector<float> u(N * N, 0.0f);   // every cell starts cold, is how you make a 1D array
+    const int N = 8;                       // grid is N * N
+    std::vector<float> u(N * N, 0.0f);     // every cell starts cold
 
-    // hot square in the center
+    // Hot square in the center
     for (int row = N * 3 / 8; row < N * 5 / 8; row++)
         for (int col = N * 3 / 8; col < N * 5 / 8; col++)
-            u[N * row + col] = 100.0f;
+            u[row * N + col] = 100.0f;
 
-    // print the grid
-    for (int row = 0; row < N; row++) {
-        printf("\n");
-        for (int col = 0; col < N; col++)
-            printf("%6.1f", u[N * row + col]);
+    // Creates the new grid
+    std::vector<float> u_new = u;    // copies u into u_new
+    const float r = 0.2f;            // creates r to be used in the formula
+
+    for (int row = 1; row < N-1; row++) {      // only uses values except the edges, so row and col start at 1 and end right before 7 at 6.
+        for (int col = 1; col < N-1; col++)  {  // same as row
+            float newVal = (u[N * row + col] + r * (u[N * row + col - N] +                                     
+                            u[N * row + col + N] + u[N * row + col - 1] +                                        
+                            u[N * row + col + 1] - 4 * u[N * row + col]));      // calculates the newVal from array u with the formula
+            u_new[N * row + col] = newVal;    // sets the space in u_new with the newVal calculated in the formula                                                                                                                                                                                                                                                                                                                                                                               
+        }                                                                      
     }
-    printf("\n");
+
+    // Prints the new grid
+    for (int row = 0; row < N; row++) {
+        for (int col = 0; col < N; col++)
+            printf("%6.1f", u_new[row * N + col]);
+        printf("\n");
+    }
     return 0;
 }
