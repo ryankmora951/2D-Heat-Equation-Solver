@@ -1,16 +1,16 @@
 # 2D Heat Equation Solver: C++ and CUDA
 
-A 2D heat diffusion solver using an explicit finite-difference (5-point stencil) scheme. The same algorithm is implemented as a single-threaded C++ baseline, an OpenMP multi-threaded CPU version, and a CUDA GPU kernel, then validated and benchmarked against each other. Developed on Linux (Ubuntu under WSL2) with an NVIDIA GeForce RTX 5060 Laptop GPU.
+A 2D heat diffusion solver using an explicit finite-difference (5-point stencil) scheme. **This project is in progress.** The goal is to implement the same algorithm three ways (single-threaded C++, multi-threaded C++ with OpenMP, and a CUDA GPU kernel), check that the results agree, and measure how the versions compare. So far, the CPU code computes one time step on a small grid.
 
-I built this project to learn GPU programming, performance measurement, and the Linux tooling used in HPC workflows. Stencil computations are a core pattern in scientific computing (PDE solvers, image processing, simulations), which makes them a good way to study how memory access affects performance.
+I'm building this project to learn C++, GPU programming, performance measurement, and the Linux tooling used in HPC workflows. Stencil computations are a core pattern in scientific computing (PDE solvers, image processing, simulations), which makes them a good way to study how memory access affects performance.
 
 <!-- Once you have a chart, add it here: ![Runtime comparison](results/runtime.png) -->
 
 ## Status
 
-<!-- Tick boxes only for what is actually finished and working. Delete the stretch items you don't complete, or leave them unchecked as honest "planned" work. -->
-
-- [ ] Single-threaded CPU baseline
+- [x] Project setup: Makefile, CUDA error-checking macro, and a CUDA smoke test that runs on the GPU
+- [x] CPU grid setup and a single heat update step
+- [ ] CPU time-stepping loop, stability check, timing, and command-line options
 - [ ] OpenMP CPU version
 - [ ] Naive CUDA kernel (global memory)
 - [ ] Validation of GPU output against CPU reference
@@ -31,98 +31,137 @@ where `alpha` is the thermal diffusivity.
 
 I use the explicit forward-time, centered-space (FTCS) scheme on a uniform grid with equal spacing in x and y (`dx = dy`):
 
-$$u_{i,j}^{n+1} = u_{i,j}^{n} + \frac{\alpha \, \Delta t}{\Delta x^2}\left(u_{i+1,j}^{n} + u_{i-1,j}^{n} + u_{i,j+1}^{n} + u_{i,j-1}^{n} - 4u_{i,j}^{n}\right)$$
+$$u_{i,j}^{n+1} = u_{i,j}^{n} + r\left(u_{i+1,j}^{n} + u_{i-1,j}^{n} + u_{i,j+1}^{n} + u_{i,j-1}^{n} - 4u_{i,j}^{n}\right), \quad r = \frac{\alpha \, \Delta t}{\Delta x^2}$$
 
-Each cell is updated from its four neighbors (a 5-point stencil).
+Each cell is updated from its own value and its four neighbors (a 5-point stencil).
 
 **Stability:** the explicit scheme is only stable when
 
-$$\Delta t \le \frac{\Delta x^2}{4\alpha}$$
+$$\Delta t \le \frac{\Delta x^2}{4\alpha} \quad \text{(equivalently } r \le 0.25\text{)}$$
 
-The code [checks this condition / picks dt automatically] so the solution does not blow up.
+The code currently sets `r = 0.2` directly, which is within the limit. A check that rejects unstable values is planned.
 
-**Boundary conditions:** [e.g. fixed-temperature (Dirichlet) edges held at ___].
-**Initial condition:** [e.g. a hot square in the center of a cold grid].
+**Boundary conditions:** fixed-temperature (Dirichlet) edges held at 0.
 
-## Implementations
+**Initial condition:** a hot square (100) in the center of a cold grid (0).
+
+## Implementation
+
+**Current CPU code (`src/main.cpp`)**
+
+- The grid is one contiguous 1D `std::vector<float>`, indexed as `row * N + col`.
+- There are two grids. Each update reads only from `u` and writes only to `u_new`, so every cell uses values from the same time step.
+- The update loops skip the outer edge, which stays at the fixed boundary temperature.
+
+**Planned versions**
 
 | Version | Description |
 |---|---|
-| `cpu` | Single-threaded C++ baseline. The grid is one contiguous 1D `std::vector<float>` (`idx = row * width + col`) with double buffering via a pointer swap. |
+| `cpu` | Single-threaded C++ baseline: the current update step repeated over many time steps, swapping the two grids after each one. |
 | `omp` | The same algorithm parallelized with OpenMP (`#pragma omp parallel for`), so the GPU is compared against a fair multi-threaded CPU. |
 | `gpu_naive` | One CUDA thread per grid cell, reading neighbors directly from global memory, with boundary guards. |
-| `gpu_tiled` | *(Stretch, include only if completed.)* Each thread block loads a tile plus a one-cell halo into `__shared__` memory and synchronizes with `__syncthreads()`. |
-
-<!-- Optionally note your CUDA block size (e.g. 16x16) and why you chose it. -->
+| `gpu_tiled` | *(Stretch)* Each thread block loads a tile plus a one-cell halo into shared memory. |
 
 ## Repository Structure
 
-<!-- Adjust to match your real layout. -->
-
 ```
 .
-├── src/         # C++ and CUDA source files
-├── include/     # Headers (CUDA_CHECK macro, shared utilities)
-├── scripts/     # Benchmark and plotting scripts
-├── results/     # CSV output and charts
-├── Makefile
+├── src/
+│   ├── main.cpp       # CPU heat solver (in progress)
+│   └── hello.cu       # CUDA smoke test
+├── include/
+│   └── cuda_check.h   # CUDA_CHECK error-checking macro
+├── Makefile           # Builds the CUDA smoke test
+├── LICENSE
 └── README.md
 ```
 
 ## Requirements
 
 - Linux (developed on Ubuntu under WSL2)
-- NVIDIA GPU with a recent driver
-- CUDA Toolkit [version] (`nvcc`)
-- `g++` with OpenMP support
-- Python 3 with `pandas` and `matplotlib` (for plotting)
+- `g++` with C++17 support
 
-## Build
+For the CUDA smoke test:
+
+- NVIDIA GPU with a recent driver
+- CUDA Toolkit (developed with 13.1)
+
+**Note on newer Ubuntu releases:** CUDA 13.1 failed to compile with glibc 2.43 on my machine, with an "exception specification is incompatible" error for `rsqrt` and `rsqrtf`. I worked around it by adding `noexcept (true)` to those two declarations in CUDA's `crt/math_functions.h`, after backing up the file.
+
+## Build and Run
+
+**CPU solver**
 
 ```bash
-make            # build everything
+mkdir -p bin
+g++ -O3 -std=c++17 -Wall src/main.cpp -o bin/heat
+./bin/heat
 ```
 
-The Makefile compiles CUDA code with `nvcc -O3 -arch=sm_120`. For a different GPU, change the architecture flag. You can look up your GPU's compute capability with:
+This computes one time step on an 8 x 8 grid and prints the result:
+
+```
+   0.0   0.0   0.0   0.0   0.0   0.0   0.0   0.0
+   0.0   0.0   0.0   0.0   0.0   0.0   0.0   0.0
+   0.0   0.0   0.0  20.0  20.0   0.0   0.0   0.0
+   0.0   0.0  20.0  60.0  60.0  20.0   0.0   0.0
+   0.0   0.0  20.0  60.0  60.0  20.0   0.0   0.0
+   0.0   0.0   0.0  20.0  20.0   0.0   0.0   0.0
+   0.0   0.0   0.0   0.0   0.0   0.0   0.0   0.0
+   0.0   0.0   0.0   0.0   0.0   0.0   0.0   0.0
+```
+
+The four center cells started at 100. Each has two hot and two cold neighbors, so it becomes `100 + 0.2 * (200 - 400) = 60`.
+
+**CUDA smoke test**
+
+```bash
+make
+./bin/hello
+```
+
+This should print 8 lines, one from each GPU thread. The Makefile targets `sm_120`. For a different GPU, look up its compute capability and pass it to `make`:
 
 ```bash
 nvidia-smi --query-gpu=name,compute_cap --format=csv
+make ARCH=sm_90   # example for compute capability 9.0
 ```
 
-## Usage
+<!--
+USAGE: add once the command-line options work.
 
-<!-- Replace with your real binary name and arguments. -->
-
-```bash
-./heat --impl <cpu|omp|gpu_naive> --size 2048 --steps 1000
-```
+    ./bin/heat --impl <cpu|omp|gpu_naive> --size 2048 --steps 1000
 
 | Argument | Meaning |
 |---|---|
 | `--impl` | Which implementation to run |
 | `--size` | Grid width and height (N x N) |
 | `--steps` | Number of time steps |
-
-## Validation
-
-Each GPU result is compared against the single-threaded CPU output after the same number of steps. The maximum absolute difference was [value] (tolerance: [1e-5]). CPU and GPU results can differ slightly because of floating-point operation ordering and fused multiply-add, so I compare within a tolerance instead of requiring exact equality.
-
-<!-- Only keep this if you ran it:
-Memory safety of the CUDA kernels was checked with:
-
-    compute-sanitizer ./heat --impl gpu_naive --size 512 --steps 10
-
-Result: [no errors reported].
 -->
 
-## Benchmarking
+## Validation and Benchmarking
 
-```bash
-./scripts/run_benchmarks.sh      # writes results/benchmark.csv
-python3 scripts/plot_results.py  # writes results/runtime.png
-```
+There are no GPU validation or performance results yet. The plan is to:
 
-**Methodology**
+- Compare the GPU output with the single-threaded CPU output within a small tolerance, because floating-point operation order can differ slightly
+- Time several grid sizes, with a warm-up run and the median of repeated runs
+- Report GPU kernel time and host-device transfer time separately
+
+<!--
+VALIDATION: fill in after running it.
+
+Each GPU result is compared against the single-threaded CPU output after the same number of steps. The maximum absolute difference was [value] (tolerance: [1e-5]).
+
+Only keep this if you ran it on the real kernels:
+
+    compute-sanitizer ./bin/heat --impl gpu_naive --size 512 --steps 10
+
+Result: [no errors reported].
+
+BENCHMARKING: fill in after running it.
+
+    ./scripts/run_benchmarks.sh      # writes results/benchmark.csv
+    python3 scripts/plot_results.py  # writes results/runtime.png
 
 - Grid sizes: [1024, 2048, 4096] (N x N); steps: [N]
 - Each configuration is run [N] times and the median is reported
@@ -130,19 +169,6 @@ python3 scripts/plot_results.py  # writes results/runtime.png
 - CPU time measured with `std::chrono`; GPU kernel time measured with `cudaEvent_t`
 - Host-device transfer time is reported separately from kernel time
 - Laptop plugged in, power mode: [___]
-
-## Results
-
-**Hardware and software**
-
-| | |
-|---|---|
-| GPU | NVIDIA GeForce RTX 5060 Laptop GPU (compute capability 12.0, 8 GB) |
-| CPU | [CPU model, cores/threads] |
-| OS | Ubuntu under WSL2 on Windows 11 |
-| NVIDIA driver | 592.01 |
-| CUDA Toolkit | [version] |
-| Compiler | [g++ version] |
 
 **Runtime at [N x N], [steps] steps**
 
@@ -153,42 +179,39 @@ python3 scripts/plot_results.py  # writes results/runtime.png
 | GPU naive (kernel only) | [ ] | [ ]x |
 | GPU naive (kernel + transfers) | [ ] | [ ]x |
 
-<!-- Add the sweep chart: ![Runtime comparison](results/runtime.png) -->
-
-**Notes**
-
 - [State clearly whether each GPU number includes host-device transfers.]
 - Measurements come from a laptop GPU, so thermal and power behavior may add run-to-run variation.
 
-<!--
-STRETCH SECTIONS: include the two sections below only if you completed them. Delete them otherwise.
+STRETCH SECTIONS: include only if completed.
 
-## Shared-Memory Tiling
+Shared-Memory Tiling: [What you implemented, tile size, how halo cells are loaded, and the measured result compared with the naive kernel. If the gain was small, say so and explain why.]
 
-[What you implemented, tile size, how halo cells are loaded, and the measured result compared with the naive kernel. If the gain was small, say so and explain why, for example that GPU caches already capture much of the reuse in a 5-point stencil.]
+Profiling Findings: [Two or three metrics you compared and what they showed about whether the kernel is memory-bound.]
 
-## Profiling Findings
-
-Profiled with Nsight Compute:
-
-    ncu --set full -o results/profile ./heat --impl gpu_naive --size 4096 --steps 100
-
-[Two or three metrics you compared (for example achieved memory bandwidth vs. the GPU's peak) and what they showed about whether the kernel is memory-bound.]
+    ncu -o results/profile ./bin/heat --impl gpu_naive --size 4096 --steps 100
 -->
 
-## What I Learned
+## Development Environment
 
-<!-- Write 3-5 honest bullets from your own experience. Examples:
-- How host and device memory work together in CUDA, and why transfers matter for timing
-- How thread/block indexing maps onto a 2D grid, and why boundary guards are needed
-- Why a multi-threaded CPU baseline gives a fairer comparison than a single-threaded one
-- Practical Linux workflow: Makefiles, Bash benchmark loops, Git -->
+| | |
+|---|---|
+| GPU | NVIDIA GeForce RTX 5060 Laptop GPU (compute capability 12.0, 8 GB) |
+| OS | Ubuntu under WSL2 on Windows 11 |
+| NVIDIA driver | 616.56 |
+| CUDA Toolkit | 13.1 |
+
+<!-- Add before benchmarking: CPU model with cores/threads, and g++ version -->
+
+## What I've Learned So Far
+
+- Storing a 2D grid in a 1D array keeps it contiguous in memory, and a cell's neighbors are at `i - 1`, `i + 1`, `i - N`, and `i + N`
+- Updating a single grid in place would mix old and new values, so the solver needs two grids
+- Assigning a `std::vector` in C++ copies the data, unlike Java, where both names would refer to the same object
+- How to tell a driver problem from a code problem: when my CUDA program suddenly stopped working, `nvidia-smi` failed in Windows as well as in WSL, which pointed to the driver
 
 ## Limitations and Future Work
 
 - The explicit scheme limits the time step; an implicit method (for example ADI) would allow larger steps
-- Shared-memory tiling and thread coarsening to reduce global memory traffic *(if not completed)*
-- Profiling with Nsight Compute to identify bottlenecks *(if not completed)*
 - Multi-GPU scaling with halo exchange (for example MPI plus CUDA)
 - Double-precision and mixed-precision comparisons
 
@@ -201,4 +224,4 @@ Profiled with Nsight Compute:
 
 ## License
 
-MIT license
+MIT License. See [LICENSE](LICENSE).
