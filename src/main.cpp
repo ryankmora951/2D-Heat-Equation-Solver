@@ -11,7 +11,7 @@ int main() {
             u[row * N + col] = 100.0f;
 
     // Creates the new grid
-    std::vector<float> u_new = u;    // copies u into u_new
+    std::vector<float> u_new = u;    // copies u into u_new, and = on vector copies all the data compared to Java
     const float r = 0.2f;            // creates r to be used in the formula
 
     for (int row = 1; row < N-1; row++) {      // only uses values except the edges, so row and col start at 1 and end right before 7 at 6.
