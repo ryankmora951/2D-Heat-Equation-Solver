@@ -3,7 +3,7 @@
 
 int main() {
     const int N = 8;                     // grid is N * N
-    std::vector<float> u(N * N, 0.0f);   // every cell starts cold
+    std::vector<float> u(N * N, 0.0f);   // every cell starts cold, is how you make a 1D array
 
     // hot square in the center
     for (int row = N * 3 / 8; row < N * 5 / 8; row++)
