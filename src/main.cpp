@@ -1,6 +1,6 @@
-#include <cstdio>
-#include <vector>
-#include <utility>
+#include <cstdio>    // C++ preprocessor directive that brings in the C-style standard input/output library; adapted from <stdio.h> and provides std streams and constants, and file I/O
+#include <vector>    // C++ preprocessor directive that brings the Standard Library's dynamic array container
+#include <utility>   // used for swap
 
 int main() {
     const int N = 8;                       // grid is N * N
