@@ -1,6 +1,7 @@
 #include <cstdio>    // C++ preprocessor directive that brings in the C-style standard input/output library; adapted from <stdio.h> and provides std streams and constants, and file I/O
 #include <vector>    // C++ preprocessor directive that brings the Standard Library's dynamic array container
 #include <utility>   // used for swap
+#include <chrono>
 
 int main() {
     const int N = 8;                       // grid is N * N
@@ -14,13 +15,15 @@ int main() {
 
     // Creates the new grid
     std::vector<float> u_new = u;    // copies u into u_new, and = on vector copies all the data compared to Java
-    const float r = 0.25f;            // creates r to be used in the formula
-    
+    const float r = 0.2f;            // creates r to be used in the formula
+
     // Stability check for r
     if (r > 0.25) {  
-        fprintf(stderr, "r is greater than 0.25, so invalid r value: %6.3f\n", r); 
+        fprintf(stderr, "r is greater than 0.25, so invalid r value: %.3f\n", r); 
         return 1;
     }
+
+    auto start = std::chrono::steady_clock::now();   // start of the timing for the time loop; time loop is the steps for-loop
 
     for (int s = 0; s < steps; s++) {
         std::swap(u, u_new);     // swap u with u_new to save time, rather than copy
@@ -34,11 +37,17 @@ int main() {
         }                                                                                                                                                  
     }   
 
+    auto end = std::chrono::steady_clock::now();    // end of the timing for the time loop; time loop is the steps for-loop
+
+    // Calculate the total duration of the time loop
+    std::chrono::duration<double, std::milli> duration = end - start;
+
     // Prints the new grid
     for (int row = 0; row < N; row++) {
         for (int col = 0; col < N; col++)
             printf("%6.1f", u_new[row * N + col]);
         printf("\n");
     }
+    printf("Time Loop duration: %.3f ms\n", duration.count());
     return 0;
 }
