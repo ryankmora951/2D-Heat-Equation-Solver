@@ -2,10 +2,34 @@
 #include <vector>    // C++ preprocessor directive that brings the Standard Library's dynamic array container
 #include <utility>   // used for swap
 #include <chrono>
+#include <iostream>
+#include <string>
 
-int main() {
-    const int N = 8;                       // grid is N * N
-    const int steps = 10;
+int main(int argc, char* argv[]) {
+    int N = 8;                       // grid is N * N
+    int steps = 10;
+
+    for (int i = 1; i < argc; i ++) {
+        if (std::string(argv[i]) == ("--size") && i+1 < argc) {    // i + 1 < argc checks there is another value in the argv length, where argc is the length of argv
+            N = std::stoi(argv[i+1]);     // std::stoi(argv[i+1]) converts the string value in argv into an int to be stored in N
+            i++;   // increments pas the next step for the number and not the string
+        }
+        else if (std::string(argv[i]) == ("--steps") && i+1 < argc) {
+            steps = std::stoi(argv[i+1]);    // std::stoi(argv[i+1]) converts the string value in argv into an int to be stored in steps
+            i++;   // increments past the next step for the number and not the string
+        }
+        else if ((std::string(argv[i]) == ("--size") || std::string(argv[i]) == ("--steps")))
+        {
+            fprintf(stderr, "Value is missing.\n");
+            return 1;
+        }
+        else
+        {
+            fprintf(stderr, "Error with unknown value: %s\n", argv[i]);   // catches any typos or unknown values
+            return 1;
+        }
+    }
+
     std::vector<float> u(N * N, 0.0f);     // every cell starts cold
 
     // Hot square in the center
