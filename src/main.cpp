@@ -66,11 +66,13 @@ int main(int argc, char* argv[]) {
     // Calculate the total duration of the time loop
     std::chrono::duration<double, std::milli> duration = end - start;
 
-    // Prints the new grid
-    for (int row = 0; row < N; row++) {
-        for (int col = 0; col < N; col++)
-            printf("%6.1f", u_new[row * N + col]);
-        printf("\n");
+    // Prints the new grid, as long as N is NOT greater than 16
+    if (N <= 16) {
+        for (int row = 0; row < N; row++) {
+            for (int col = 0; col < N; col++)                     
+                printf("%6.1f", u_new[row * N + col]);            
+            printf("\n");                                         
+        }                                                                                                     
     }
     printf("Time Loop duration: %.3f ms\n", duration.count());
     return 0;
