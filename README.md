@@ -1,6 +1,6 @@
 # 2D Heat Equation Solver: C++ and CUDA
  
-A 2D heat diffusion solver using an explicit finite-difference (5-point stencil) scheme. **This project is in progress.** The goal is to implement the same algorithm three ways (single-threaded C++, multi-threaded C++ with OpenMP, and a CUDA GPU kernel), check that the results agree, and measure how the versions compare. So far, the CPU code computes one time step on a small grid.
+A 2D heat diffusion solver using an explicit finite-difference (5-point stencil) scheme. **This project is in progress.** The goal is to implement the same algorithm three ways (single-threaded C++, multi-threaded C++ with OpenMP, and a CUDA GPU kernel), check that the results agree, and measure how the versions compare. So far, the single-threaded CPU version is complete: it runs any number of time steps, rejects unstable settings, times the time loop, and takes the grid size and step count from the command line.
  
 I'm building this project to learn C++, GPU programming, performance measurement, and the Linux tooling used in HPC workflows. Stencil computations are a core pattern in scientific computing (PDE solvers, image processing, simulations), which makes them a good way to study how memory access affects performance.
  
@@ -39,7 +39,7 @@ Each cell is updated from its own value and its four neighbors (a 5-point stenci
  
 $$\Delta t \le \frac{\Delta x^2}{4\alpha} \quad \text{(equivalently } r \le 0.25\text{)}$$
  
-The code currently sets `r = 0.2` directly, which is within the limit. A check that rejects unstable values is planned.
+The code sets `r = 0.2` directly, which is within the limit. Before the time loop starts, the program stops with an error if `r` is above 0.25.
  
 **Boundary conditions:** fixed-temperature (Dirichlet) edges held at 0.
  
@@ -52,26 +52,29 @@ The code currently sets `r = 0.2` directly, which is within the limit. A check t
 - The grid is one contiguous 1D `std::vector<float>`, indexed as `row * N + col`.
 - There are two grids. Each update reads only from `u` and writes only to `u_new`, so every cell uses values from the same time step.
 - The update loops skip the outer edge, which stays at the fixed boundary temperature.
+- Between steps the two grids are swapped with `std::swap`, which exchanges which memory each vector uses instead of copying every value.
+- Only the time loop is timed (`std::chrono::steady_clock`), so setup and printing are not included.
+- The grid size and number of steps come from the command line. The grid is printed only when it is 16 x 16 or smaller.
  
-**Planned versions**
+**Versions**
  
-| Version | Description |
-|---|---|
-| `cpu` | Single-threaded C++ baseline: the current update step repeated over many time steps, swapping the two grids after each one. |
-| `omp` | The same algorithm parallelized with OpenMP (`#pragma omp parallel for`), so the GPU is compared against a fair multi-threaded CPU. |
-| `gpu_naive` | One CUDA thread per grid cell, reading neighbors directly from global memory, with boundary guards. |
-| `gpu_tiled` | *(Stretch)* Each thread block loads a tile plus a one-cell halo into shared memory. |
+| Version | Status | Description |
+|---|---|---|
+| `cpu` | Done | Single-threaded C++ baseline: the update step repeated over many time steps, swapping the two grids between steps. |
+| `omp` | Planned | The same algorithm parallelized with OpenMP (`#pragma omp parallel for`), so the GPU is compared against a fair multi-threaded CPU. |
+| `gpu_naive` | Planned | One CUDA thread per grid cell, reading neighbors directly from global memory, with boundary guards. |
+| `gpu_tiled` | *(Stretch)* | Each thread block loads a tile plus a one-cell halo into shared memory. |
  
 ## Repository Structure
  
 ```
 .
 ├── src/
-│   ├── main.cpp       # CPU heat solver (in progress)
+│   ├── main.cpp       # CPU heat solver (single-threaded)
 │   └── hello.cu       # CUDA smoke test
 ├── include/
 │   └── cuda_check.h   # CUDA_CHECK error-checking macro
-├── Makefile           # Builds the CUDA smoke test
+├── Makefile           # Builds the CPU solver and the CUDA smoke test
 ├── LICENSE
 └── README.md
 ```
@@ -79,7 +82,8 @@ The code currently sets `r = 0.2` directly, which is within the limit. A check t
 ## Requirements
  
 - Linux (developed on Ubuntu under WSL2)
-- `g++` with C++17 support
+- `g++` with C++17 and OpenMP support
+- `make`
  
 For the CUDA smoke test:
  
@@ -93,25 +97,40 @@ For the CUDA smoke test:
 **CPU solver**
  
 ```bash
-mkdir -p bin
-g++ -O3 -std=c++17 -Wall src/main.cpp -o bin/heat
+make bin/heat
 ./bin/heat
 ```
  
-This computes one time step on an 8 x 8 grid and prints the result:
+`make bin/heat` builds only the CPU solver. Plain `make` builds it and the CUDA smoke test, which needs `nvcc`.
+ 
+With no options, it runs 10 time steps on an 8 x 8 grid and prints the grid, followed by how long the time loop took:
  
 ```
    0.0   0.0   0.0   0.0   0.0   0.0   0.0   0.0
+   0.0   2.3   4.3   5.5   5.5   4.3   2.3   0.0
+   0.0   4.3   8.1  10.4  10.4   8.1   4.3   0.0
+   0.0   5.5  10.4  13.4  13.4  10.4   5.5   0.0
+   0.0   5.5  10.4  13.4  13.4  10.4   5.5   0.0
+   0.0   4.3   8.1  10.4  10.4   8.1   4.3   0.0
+   0.0   2.3   4.3   5.5   5.5   4.3   2.3   0.0
    0.0   0.0   0.0   0.0   0.0   0.0   0.0   0.0
-   0.0   0.0   0.0  20.0  20.0   0.0   0.0   0.0
-   0.0   0.0  20.0  60.0  60.0  20.0   0.0   0.0
-   0.0   0.0  20.0  60.0  60.0  20.0   0.0   0.0
-   0.0   0.0   0.0  20.0  20.0   0.0   0.0   0.0
-   0.0   0.0   0.0   0.0   0.0   0.0   0.0   0.0
-   0.0   0.0   0.0   0.0   0.0   0.0   0.0   0.0
+Time Loop duration: <time> ms
 ```
  
-The four center cells started at 100. Each has two hot and two cold neighbors, so it becomes `100 + 0.2 * (200 - 400) = 60`.
+As a hand check, after one step (`--steps 1`) the four center cells, which started at 100, are each 60: every one has two hot and two cold neighbors, so it becomes `100 + 0.2 * (200 - 400) = 60`.
+ 
+**Options**
+ 
+```bash
+./bin/heat --size 1024 --steps 500
+```
+ 
+| Argument | Meaning | Default |
+|---|---|---|
+| `--size` | Grid width and height (N x N) | 8 |
+| `--steps` | Number of time steps | 10 |
+ 
+The options can be given in either order. A missing value or an unknown option prints an error and exits with status 1.
  
 **CUDA smoke test**
  
@@ -126,18 +145,6 @@ This should print 8 lines, one from each GPU thread. The Makefile targets `sm_12
 nvidia-smi --query-gpu=name,compute_cap --format=csv
 make ARCH=sm_90   # example for compute capability 9.0
 ```
- 
-<!--
-USAGE: add once the command-line options work.
- 
-    ./bin/heat --impl <cpu|omp|gpu_naive> --size 2048 --steps 1000
- 
-| Argument | Meaning |
-|---|---|
-| `--impl` | Which implementation to run |
-| `--size` | Grid width and height (N x N) |
-| `--steps` | Number of time steps |
--->
  
 ## Validation and Benchmarking
  
@@ -207,6 +214,8 @@ Profiling Findings: [Two or three metrics you compared and what they showed abou
 - Storing a 2D grid in a 1D array keeps it contiguous in memory, and a cell's neighbors are at `i - 1`, `i + 1`, `i - N`, and `i + N`
 - Updating a single grid in place would mix old and new values, so the solver needs two grids
 - Assigning a `std::vector` in C++ copies the data, unlike Java, where both names would refer to the same object
+- Swapping two `std::vector`s is almost instant at any size, because only their internal pointers are exchanged; copying moves every value
+- Timings must use the same optimized build (`-O3`): an unoptimized build of the same code was many times slower on my machine
 - How to tell a driver problem from a code problem: when my CUDA program suddenly stopped working, `nvidia-smi` failed in Windows as well as in WSL, which pointed to the driver
  
 ## Limitations and Future Work
