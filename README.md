@@ -11,7 +11,7 @@ I'm building this project to learn C++, GPU programming, performance measurement
 - [x] Project setup: Makefile, CUDA error-checking macro, and a CUDA smoke test that runs on the GPU
 - [x] CPU grid setup and a single heat update step
 - [x] CPU time-stepping loop, stability check, timing, and command-line options
-- [ ] OpenMP CPU version
+- [x] OpenMP CPU version
 - [ ] Naive CUDA kernel (global memory)
 - [ ] Validation of GPU output against CPU reference
 - [ ] Benchmark script and results
