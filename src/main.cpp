@@ -4,8 +4,10 @@
 #include <chrono>
 #include <iostream>
 #include <string>
+#include <omp.h>
 
 int main(int argc, char* argv[]) {
+    printf("Number of threads: %d\n", omp_get_max_threads());   // prints the number of CPU threads available, which is 24
     int N = 8;                       // grid is N * N
     int steps = 10;
 
@@ -49,8 +51,10 @@ int main(int argc, char* argv[]) {
 
     auto start = std::chrono::steady_clock::now();   // start of the timing for the time loop; time loop is the steps for-loop
 
+    // time loop
     for (int s = 0; s < steps; s++) {
-        std::swap(u, u_new);     // swap u with u_new to save time, rather than copy
+        std::swap(u, u_new);      // swap u with u_new to save time, rather than copy
+        #pragma omp parallel for  // parallelizes the row loop in the time loop, which speeds it up for a big N, but slows for smaller N
         for (int row = 1; row < N-1; row++) {      // only uses values except the edges, so row and col start at 1 and end right before 7 at 6.            
             for (int col = 1; col < N-1; col++)  {  // same as row                                                                                         
                 float newVal = (u[N * row + col] + r * (u[N * row + col - N] +                                                                             
