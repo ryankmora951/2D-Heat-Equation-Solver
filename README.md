@@ -1,6 +1,6 @@
 # 2D Heat Equation Solver: C++ and CUDA
  
-A 2D heat diffusion solver using an explicit finite-difference (5-point stencil) scheme. **This project is in progress.** The goal is to implement the same algorithm three ways (single-threaded C++, multi-threaded C++ with OpenMP, and a CUDA GPU kernel), check that the results agree, and measure how the versions compare. So far, the single-threaded CPU version is complete: it runs any number of time steps, rejects unstable settings, times the time loop, and takes the grid size and step count from the command line.
+A 2D heat diffusion solver using an explicit finite-difference (5-point stencil) scheme. **This project is in progress.** The goal is to implement the same algorithm three ways (single-threaded C++, multi-threaded C++ with OpenMP, and a CUDA GPU kernel), check that the results agree, and measure how the versions compare. So far, both CPU versions are complete. The single-threaded version runs any number of time steps, rejects unstable settings, times the time loop, and takes the grid size and step count from the command line. The OpenMP version splits the update loop across CPU threads and gives the same result.
  
 I'm building this project to learn C++, GPU programming, performance measurement, and the Linux tooling used in HPC workflows. Stencil computations are a core pattern in scientific computing (PDE solvers, image processing, simulations), which makes them a good way to study how memory access affects performance.
  
@@ -55,13 +55,14 @@ The code sets `r = 0.2` directly, which is within the limit. Before the time loo
 - Between steps the two grids are swapped with `std::swap`, which exchanges which memory each vector uses instead of copying every value.
 - Only the time loop is timed (`std::chrono::steady_clock`), so setup and printing are not included.
 - The grid size and number of steps come from the command line. The grid is printed only when it is 16 x 16 or smaller.
+- The update's row loop is parallelized with OpenMP (`#pragma omp parallel for`). Each row reads only `u` and writes only its own cells of `u_new`, so rows can be split across threads safely. The swap stays outside the parallel loop and runs once per step.
  
 **Versions**
  
 | Version | Status | Description |
 |---|---|---|
 | `cpu` | Done | Single-threaded C++ baseline: the update step repeated over many time steps, swapping the two grids between steps. |
-| `omp` | Planned | The same algorithm parallelized with OpenMP (`#pragma omp parallel for`), so the GPU is compared against a fair multi-threaded CPU. |
+| `omp` | Done | The same algorithm parallelized with OpenMP (`#pragma omp parallel for`), so the GPU is compared against a fair multi-threaded CPU. |
 | `gpu_naive` | Planned | One CUDA thread per grid cell, reading neighbors directly from global memory, with boundary guards. |
 | `gpu_tiled` | *(Stretch)* | Each thread block loads a tile plus a one-cell halo into shared memory. |
  
@@ -70,7 +71,7 @@ The code sets `r = 0.2` directly, which is within the limit. Before the time loo
 ```
 .
 ├── src/
-│   ├── main.cpp       # CPU heat solver (single-threaded)
+│   ├── main.cpp       # CPU heat solver (single-threaded and OpenMP)
 │   └── hello.cu       # CUDA smoke test
 ├── include/
 │   └── cuda_check.h   # CUDA_CHECK error-checking macro
@@ -103,9 +104,10 @@ make bin/heat
  
 `make bin/heat` builds only the CPU solver. Plain `make` builds it and the CUDA smoke test, which needs `nvcc`.
  
-With no options, it runs 10 time steps on an 8 x 8 grid and prints the grid, followed by how long the time loop took:
+With no options, it prints the number of OpenMP threads, runs 10 time steps on an 8 x 8 grid, and prints the grid followed by how long the time loop took:
  
 ```
+Number of threads: <threads>
    0.0   0.0   0.0   0.0   0.0   0.0   0.0   0.0
    0.0   2.3   4.3   5.5   5.5   4.3   2.3   0.0
    0.0   4.3   8.1  10.4  10.4   8.1   4.3   0.0
@@ -131,6 +133,12 @@ As a hand check, after one step (`--steps 1`) the four center cells, which start
 | `--steps` | Number of time steps | 10 |
  
 The options can be given in either order. A missing value or an unknown option prints an error and exits with status 1.
+
+OpenMP uses all available CPU threads by default. To run the same program on one thread, which gives the single-threaded baseline, set `OMP_NUM_THREADS` for that run:
+
+```bash
+OMP_NUM_THREADS=1 ./bin/heat --size 1024 --steps 500
+```
  
 **CUDA smoke test**
  
@@ -202,12 +210,14 @@ Profiling Findings: [Two or three metrics you compared and what they showed abou
  
 | | |
 |---|---|
+| CPU | Intel Core Ultra 9 275HX (24 cores, 24 threads) |
 | GPU | NVIDIA GeForce RTX 5060 Laptop GPU (compute capability 12.0, 8 GB) |
 | OS | Ubuntu under WSL2 on Windows 11 |
 | NVIDIA driver | 616.56 |
 | CUDA Toolkit | 13.1 |
+| C++ compiler | g++ 15.2.0 |
  
-<!-- Add before benchmarking: CPU model with cores/threads, and g++ version -->
+<!-- Add before benchmarking: laptop power mode -->
  
 ## What I've Learned So Far
  
