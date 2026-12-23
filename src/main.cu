@@ -7,20 +7,25 @@
 #include <omp.h>
 
 int main(int argc, char* argv[]) {
-    printf("Number of threads: %d\n", omp_get_max_threads());   // prints the number of CPU threads available, which is 24
+    
     int N = 8;                       // grid is N * N
     int steps = 10;
+    std::string processor("cpu");
 
     for (int i = 1; i < argc; i ++) {
         if (std::string(argv[i]) == ("--size") && i+1 < argc) {    // i + 1 < argc checks there is another value in the argv length, where argc is the length of argv
             N = std::stoi(argv[i+1]);     // std::stoi(argv[i+1]) converts the string value in argv into an int to be stored in N
             i++;   // increments pas the next step for the number and not the string
         }
+        else if (std::string(argv[i]) == "--impl" && i+1 < argc) {   // checks for --impl to implement the cpu, as well as an existing argument afterwards to set to processor
+            processor = argv[i+1];
+            i++;
+        }
         else if (std::string(argv[i]) == ("--steps") && i+1 < argc) {
             steps = std::stoi(argv[i+1]);    // std::stoi(argv[i+1]) converts the string value in argv into an int to be stored in steps
             i++;   // increments past the next step for the number and not the string
         }
-        else if ((std::string(argv[i]) == ("--size") || std::string(argv[i]) == ("--steps")))
+        else if ((std::string(argv[i]) == ("--size") || std::string(argv[i]) == ("--steps") || std::string(argv[i]) == ("--impl")))
         {
             fprintf(stderr, "Value is missing.\n");
             return 1;
@@ -49,35 +54,44 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    auto start = std::chrono::steady_clock::now();   // start of the timing for the time loop; time loop is the steps for-loop
+    if (processor != "cpu" && processor != "gpu") {
+        fprintf(stderr, "Error, not a valid processor: %s\n", processor.c_str());
+        return 1;                                                                
+    }
 
-    // time loop
-    for (int s = 0; s < steps; s++) {
-        std::swap(u, u_new);      // swap u with u_new to save time, rather than copy
-        #pragma omp parallel for  // parallelizes the row loop in the time loop, which speeds it up for a big N, but slows for smaller N
-        for (int row = 1; row < N-1; row++) {      // only uses values except the edges, so row and col start at 1 and end right before 7 at 6.            
-            for (int col = 1; col < N-1; col++)  {  // same as row                                                                                         
-                float newVal = (u[N * row + col] + r * (u[N * row + col - N] +                                                                             
-                                u[N * row + col + N] + u[N * row + col - 1] +                                                                              
-                                u[N * row + col + 1] - 4 * u[N * row + col]));      // calculates the newVal from array u with the formula                 
-                u_new[N * row + col] = newVal;    // sets the space in u_new with the newVal calculated in the formula                                     
+    else if (processor == "cpu") {
+        printf("Number of threads: %d\n", omp_get_max_threads());   // prints the number of CPU threads available, which is 24
+
+        auto start = std::chrono::steady_clock::now();   // start of the timing for the time loop; time loop is the steps for-loop                         
+        // time loop                                                                                                                                       
+        for (int s = 0; s < steps; s++) {                                                                                                                  
+            std::swap(u, u_new);      // swap u with u_new to save time, rather than copy                                                                  
+            #pragma omp parallel for  // parallelizes the row loop in the time loop, which speeds it up for a big N, but slows for smaller N               
+            for (int row = 1; row < N-1; row++) {      // only uses values except the edges, so row and col start at 1 and end right before 7 at 6.        
+                for (int col = 1; col < N-1; col++)  {  // same as row                                                                                     
+                    float newVal = (u[N * row + col] + r * (u[N * row + col - N] +                                                                         
+                                    u[N * row + col + N] + u[N * row + col - 1] +                                                                          
+                                    u[N * row + col + 1] - 4 * u[N * row + col]));      // calculates the newVal from array u with the formula             
+                    u_new[N * row + col] = newVal;    // sets the space in u_new with the newVal calculated in the formula                                 
+                }                                                                                                                                          
             }                                                                                                                                              
         }                                                                                                                                                  
-    }   
-
-    auto end = std::chrono::steady_clock::now();    // end of the timing for the time loop; time loop is the steps for-loop
-
-    // Calculate the total duration of the time loop
-    std::chrono::duration<double, std::milli> duration = end - start;
-
-    // Prints the new grid, as long as N is NOT greater than 16
-    if (N <= 16) {
-        for (int row = 0; row < N; row++) {
-            for (int col = 0; col < N; col++)                     
-                printf("%6.1f", u_new[row * N + col]);            
-            printf("\n");                                         
-        }                                                                                                     
+        auto end = std::chrono::steady_clock::now();    // end of the timing for the time loop; time loop is the steps for-loop                            
+        // Calculate the total duration of the time loop                                                                                                   
+        std::chrono::duration<double, std::milli> duration = end - start;                   
+        // Prints the new grid, as long as N is NOT greater than 16                                
+        if (N <= 16) {                                                                             
+            for (int row = 0; row < N; row++) {                                                    
+                for (int col = 0; col < N; col++)                                                  
+                    printf("%6.1f", u_new[row * N + col]);                                         
+                printf("\n");                                                                      
+            }                                                                                      
+        }                                                                                          
+        printf("Time Loop duration: %.3f ms\n", duration.count());                                 
+        return 0;                                                                                  
     }
-    printf("Time Loop duration: %.3f ms\n", duration.count());
-    return 0;
+    else {
+       fprintf(stderr, "GPU version not written yet.\n");
+       return 1;
+    }
 }
