@@ -12,9 +12,9 @@ bin/hello: src/hello.cu include/cuda_check.h
 	mkdir -p bin
 	$(NVCC) $(NVFLAGS) src/hello.cu -o bin/hello
 
-bin/heat: src/main.cpp
+bin/heat: src/main.cu
 	mkdir -p bin
-	$(CXX) $(CXXFLAGS) src/main.cpp -o bin/heat
+	$(NVCC) $(NVFLAGS) -Xcompiler -Wall,-fopenmp src/main.cu -o bin/heat
 
 clean:
 	rm -rf bin
