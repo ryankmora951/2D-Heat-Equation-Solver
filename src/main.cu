@@ -5,6 +5,20 @@
 #include <iostream>
 #include <string>
 #include <omp.h>
+#include "cuda_check.h"
+
+__global__ void heat_step(const float* oldGrid, float* newGrid, int N, float r) {
+    // replaces the loop needed for the CPU due to each thread having its own coordinates
+    int row = blockIdx.y * blockDim.y + threadIdx.y;    // every thread already has its own row
+    int col = blockIdx.x * blockDim.x + threadIdx.x;    // every thread already has its own col
+
+    if ((row >= 1 && row < (N - 1)) && (col >= 1 && col < (N - 1))) {
+        float newVal = (oldGrid[N * row + col] + r * (oldGrid[N * row + col - N] +
+                        oldGrid[N * row + col + N] + oldGrid[N * row + col - 1] + 
+                        oldGrid[N * row + col + 1] - 4 * oldGrid[N * row + col]));
+        newGrid[row * N + col] = newVal;
+    }
+} 
 
 int main(int argc, char* argv[]) {
     
