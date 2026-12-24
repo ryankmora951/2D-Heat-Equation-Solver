@@ -54,6 +54,8 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
+    double elapsed_ms = 0.0;
+
     if (processor != "cpu" && processor != "gpu") {
         fprintf(stderr, "Error, not a valid processor: %s\n", processor.c_str());
         return 1;                                                                
@@ -78,20 +80,22 @@ int main(int argc, char* argv[]) {
         }                                                                                                                                                  
         auto end = std::chrono::steady_clock::now();    // end of the timing for the time loop; time loop is the steps for-loop                            
         // Calculate the total duration of the time loop                                                                                                   
-        std::chrono::duration<double, std::milli> duration = end - start;                   
-        // Prints the new grid, as long as N is NOT greater than 16                                
-        if (N <= 16) {                                                                             
-            for (int row = 0; row < N; row++) {                                                    
-                for (int col = 0; col < N; col++)                                                  
-                    printf("%6.1f", u_new[row * N + col]);                                         
-                printf("\n");                                                                      
-            }                                                                                      
-        }                                                                                          
-        printf("Time Loop duration: %.3f ms\n", duration.count());                                 
-        return 0;                                                                                  
+        std::chrono::duration<double, std::milli> duration = end - start;  
+        elapsed_ms = duration.count();                
     }
     else {
        fprintf(stderr, "GPU version not written yet.\n");
        return 1;
     }
+    // Prints the new grid, as long as N is NOT greater than 16                   
+    // Also prints the time loop, since there are 2 runs of the program if ran once with cpu and one with gpu             
+    if (N <= 16) {                                                                             
+        for (int row = 0; row < N; row++) {                                                    
+            for (int col = 0; col < N; col++)                                                  
+                printf("%6.1f", u_new[row * N + col]);                                         
+            printf("\n");                                                                      
+        }                                                                                      
+    }       
+    printf("Time Loop duration: %.3f ms\n", elapsed_ms);   
+    return 0;                                                                                   
 }
