@@ -20,6 +20,22 @@ __global__ void heat_step(const float* oldGrid, float* newGrid, int N, float r) 
     }
 } 
 
+void run_cpu(std::vector<float>& u, std::vector<float>& u_new, int N, int steps, float r) {
+    // time loop
+    for (int s = 0; s < steps; s++) {                                                                                                           
+        std::swap(u, u_new);      // swap u with u_new to save time, rather than copy                                                           
+        #pragma omp parallel for  // parallelizes the row loop in the time loop, which speeds it up for a big N, but slows for smaller N        
+        for (int row = 1; row < N-1; row++) {      // only uses values except the edges, so row and col start at 1 and end right before 7 at 6. 
+            for (int col = 1; col < N-1; col++)  {  // same as row                                                                              
+                float newVal = (u[N * row + col] + r * (u[N * row + col - N] +                                                                  
+                                u[N * row + col + N] + u[N * row + col - 1] +                                                                   
+                                u[N * row + col + 1] - 4 * u[N * row + col]));      // calculates the newVal from array u with the formula      
+                u_new[N * row + col] = newVal;    // sets the space in u_new with the newVal calculated in the formula                          
+            }                                                                                                                                   
+        }                                                                                                                                       
+    }                                                                                                                                           
+}
+
 int main(int argc, char* argv[]) {
     
     int N = 8;                       // grid is N * N
@@ -78,20 +94,8 @@ int main(int argc, char* argv[]) {
     else if (processor == "cpu") {
         printf("Number of threads: %d\n", omp_get_max_threads());   // prints the number of CPU threads available, which is 24
 
-        auto start = std::chrono::steady_clock::now();   // start of the timing for the time loop; time loop is the steps for-loop                         
-        // time loop                                                                                                                                       
-        for (int s = 0; s < steps; s++) {                                                                                                                  
-            std::swap(u, u_new);      // swap u with u_new to save time, rather than copy                                                                  
-            #pragma omp parallel for  // parallelizes the row loop in the time loop, which speeds it up for a big N, but slows for smaller N               
-            for (int row = 1; row < N-1; row++) {      // only uses values except the edges, so row and col start at 1 and end right before 7 at 6.        
-                for (int col = 1; col < N-1; col++)  {  // same as row                                                                                     
-                    float newVal = (u[N * row + col] + r * (u[N * row + col - N] +                                                                         
-                                    u[N * row + col + N] + u[N * row + col - 1] +                                                                          
-                                    u[N * row + col + 1] - 4 * u[N * row + col]));      // calculates the newVal from array u with the formula             
-                    u_new[N * row + col] = newVal;    // sets the space in u_new with the newVal calculated in the formula                                 
-                }                                                                                                                                          
-            }                                                                                                                                              
-        }                                                                                                                                                  
+        auto start = std::chrono::steady_clock::now();   // start of the timing for the time loop; time loop is the steps for-loop           
+        run_cpu(u, u_new, N, steps, r);                                                     
         auto end = std::chrono::steady_clock::now();    // end of the timing for the time loop; time loop is the steps for-loop                            
         // Calculate the total duration of the time loop                                                                                                   
         std::chrono::duration<double, std::milli> duration = end - start;  
