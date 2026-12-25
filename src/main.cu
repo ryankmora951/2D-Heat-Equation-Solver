@@ -98,8 +98,33 @@ int main(int argc, char* argv[]) {
         elapsed_ms = duration.count();                
     }
     else {
-       fprintf(stderr, "GPU version not written yet.\n");
-       return 1;
+        size_t bytes = N * N * sizeof(float);  // size of one grid
+
+        // 1. Reserver GPU memory
+        float* d_u = nullptr;
+        CUDA_CHECK(cudaMalloc(&d_u, bytes));
+        float* d_u_new = nullptr;
+        CUDA_CHECK(cudaMalloc(&d_u_new, bytes));
+
+        // 2. Copy the starting grid to the GPU
+        CUDA_CHECK(cudaMemcpy(d_u, u.data(), bytes, cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaMemcpy(d_u_new, u_new.data(), bytes, cudaMemcpyHostToDevice));
+
+        // 3. time loop
+        dim3 threads(16, 16);
+        dim3 blocks((N + 15) / 16, (N + 15) / 16);
+        for (int s = 0; s < steps; s++) {
+            heat_step<<<blocks, threads>>>(d_u, d_u_new, N, r);  // launch the heat_step kernel
+            CUDA_CHECK(cudaGetLastError());                      // check if the launch worked
+            std::swap(d_u, d_u_new);               
+        }
+
+        CUDA_CHECK(cudaDeviceSynchronize());   // waits for the GPU until all steps are finished and then reports any errors
+        CUDA_CHECK(cudaMemcpy(u_new.data(), d_u, bytes, cudaMemcpyDeviceToHost));   // writes the new grid from the GPU to the CPU
+
+        // 4. Give the memory back
+        CUDA_CHECK(cudaFree(d_u));
+        CUDA_CHECK(cudaFree(d_u_new));
     }
     // Prints the new grid, as long as N is NOT greater than 16                   
     // Also prints the time loop, since there are 2 runs of the program if ran once with cpu and one with gpu             
