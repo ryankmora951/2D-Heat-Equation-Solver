@@ -240,10 +240,11 @@ BENCHMARKING: fill in after running it.
 | CPU | Intel Core Ultra 9 275HX (24 cores, 24 threads) |
 | GPU | NVIDIA GeForce RTX 5060 Laptop GPU (compute capability 12.0, 8 GB) |
 | OS | Ubuntu under WSL2 on Windows 11 |
+| NVIDIA driver | 616.56 |
 | CUDA Toolkit | 13.1 |
 | C++ compiler | g++ 15.2.0 (used by `nvcc` for the CPU code) |
 
-<!-- Add before benchmarking: NVIDIA driver version (nvidia-smi) and laptop power mode -->
+<!-- Add before benchmarking: laptop power mode -->
 
 ## What I've Learned So Far
 
