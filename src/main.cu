@@ -6,6 +6,7 @@
 #include <string>
 #include <omp.h>
 #include "cuda_check.h"
+#include <cmath>
 
 __global__ void heat_step(const float* oldGrid, float* newGrid, int N, float r) {
     // replaces the loop needed for the CPU due to each thread having its own coordinates
@@ -40,6 +41,7 @@ int main(int argc, char* argv[]) {
     
     int N = 8;                       // grid is N * N
     int steps = 10;
+    bool validate = false;
     std::string processor("cpu");
 
     for (int i = 1; i < argc; i ++) {
@@ -47,9 +49,12 @@ int main(int argc, char* argv[]) {
             N = std::stoi(argv[i+1]);     // std::stoi(argv[i+1]) converts the string value in argv into an int to be stored in N
             i++;   // increments pas the next step for the number and not the string
         }
-        else if (std::string(argv[i]) == "--impl" && i+1 < argc) {   // checks for --impl to implement the cpu, as well as an existing argument afterwards to set to processor
+        else if (std::string(argv[i]) == ("--impl") && i+1 < argc) {   // checks for --impl to implement the cpu, as well as an existing argument afterwards to set to processor
             processor = argv[i+1];
             i++;
+        }
+        else if (std::string(argv[i]) == ("--validate")) {
+            validate = true;
         }
         else if (std::string(argv[i]) == ("--steps") && i+1 < argc) {
             steps = std::stoi(argv[i+1]);    // std::stoi(argv[i+1]) converts the string value in argv into an int to be stored in steps
@@ -129,6 +134,25 @@ int main(int argc, char* argv[]) {
         // 4. Give the memory back
         CUDA_CHECK(cudaFree(d_u));
         CUDA_CHECK(cudaFree(d_u_new));
+
+        if (validate) {
+            // A. make cpu_result, a full copy of u
+            std::vector<float> cpu_result = u;
+
+            // B. run the CPU version, answer goes into cpu_result
+            run_cpu(u, cpu_result, N, steps, r);
+
+            // C. find the largest difference
+            float max_diff = 0;
+            for (int i = 0; i < (N * N); i++) {
+                if (u_new[i] != cpu_result[i] && (std::fabs(u_new[i] - cpu_result[i]) > max_diff)) {
+                    max_diff = std::fabs(u_new[i] - cpu_result[i]);
+                }
+            }
+
+            // D. print it
+            printf("Max difference: %.3e\n", max_diff);
+        }
     }
     // Prints the new grid, as long as N is NOT greater than 16                   
     // Also prints the time loop, since there are 2 runs of the program if ran once with cpu and one with gpu             
