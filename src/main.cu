@@ -119,6 +119,15 @@ int main(int argc, char* argv[]) {
         CUDA_CHECK(cudaMemcpy(d_u, u.data(), bytes, cudaMemcpyHostToDevice));
         CUDA_CHECK(cudaMemcpy(d_u_new, u_new.data(), bytes, cudaMemcpyHostToDevice));
 
+        // create the two events
+        cudaEvent_t t_start, t_stop;
+        CUDA_CHECK(cudaEventCreate(&t_start));
+        CUDA_CHECK(cudaEventCreate(&t_stop));
+        float ms = 0.0f;
+
+        // record start
+        CUDA_CHECK(cudaEventRecord(t_start));
+
         // 3. time loop
         dim3 threads(16, 16);
         dim3 blocks((N + 15) / 16, (N + 15) / 16);
@@ -127,6 +136,18 @@ int main(int argc, char* argv[]) {
             CUDA_CHECK(cudaGetLastError());                      // check if the launch worked
             std::swap(d_u, d_u_new);               
         }
+
+        // record stop
+        CUDA_CHECK(cudaEventRecord(t_stop));
+        CUDA_CHECK(cudaEventSynchronize(t_stop));
+        
+        // get the time and store it in elapsed_ms
+        CUDA_CHECK(cudaEventElapsedTime(&ms, t_start, t_stop));
+        elapsed_ms = ms;
+
+        // destroy both events
+        CUDA_CHECK(cudaEventDestroy(t_start));
+        CUDA_CHECK(cudaEventDestroy(t_stop));
 
         CUDA_CHECK(cudaDeviceSynchronize());   // waits for the GPU until all steps are finished and then reports any errors
         CUDA_CHECK(cudaMemcpy(u_new.data(), d_u, bytes, cudaMemcpyDeviceToHost));   // writes the new grid from the GPU to the CPU
