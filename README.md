@@ -1,6 +1,6 @@
 # 2D Heat Equation Solver: C++ and CUDA
 
-A 2D heat diffusion solver using an explicit finite-difference (5-point stencil) scheme. **This project is in progress.** It implements the same algorithm three ways: single-threaded C++, multi-threaded C++ with OpenMP, and a CUDA GPU kernel. All three versions run, and the GPU results match the CPU results to within `1e-5` on four grid sizes. Next are GPU timing and benchmarks that compare how fast the versions are.
+A 2D heat diffusion solver using an explicit finite-difference (5-point stencil) scheme. **This project is in progress.** It implements the same algorithm three ways: single-threaded C++, multi-threaded C++ with OpenMP, and a CUDA GPU kernel. All three versions run, and the GPU results match the CPU results to within `1e-5` on four grid sizes. Each version times its own loop, and benchmarks comparing them are next.
 
 I'm building this project to learn C++, GPU programming, performance measurement, and the Linux tooling used in HPC workflows. Stencil computations are a core pattern in scientific computing (PDE solvers, image processing, simulations), which makes them a good way to study how memory access affects performance.
 
@@ -14,7 +14,7 @@ I'm building this project to learn C++, GPU programming, performance measurement
 - [x] OpenMP CPU version
 - [x] CUDA kernel (one thread per cell, global memory)
 - [x] Validation of GPU output against the CPU version
-- [ ] GPU timing, with kernel and transfer times reported separately
+- [x] GPU timing, with loop and transfer times reported separately
 - [ ] Benchmark script and results
 
 ## The Problem
@@ -64,6 +64,8 @@ All versions are in `src/main.cu` and share the same setup, starting grid, and o
 - A guard skips the fixed edges and any threads that fall past the end of the grid.
 - Both GPU grids start as full copies of the starting grid, because the kernel never writes the edges.
 - The two GPU pointers are swapped after each step, so no grid data is copied between the CPU and GPU inside the time loop.
+- The GPU loop is timed with CUDA events (`cudaEvent_t`), which are recorded on the GPU itself. Launches are asynchronous, so the program waits for the last event before reading the time.
+- The copies to and from the GPU are timed separately with `std::chrono`, so the loop time does not include them.
 - Every CUDA call is checked with the `CUDA_CHECK` macro, which prints the error, file, and line, then stops the program.
 
 **Versions**
@@ -72,7 +74,7 @@ All versions are in `src/main.cu` and share the same setup, starting grid, and o
 |---|---|---|---|
 | Single-threaded CPU | `OMP_NUM_THREADS=1 ./bin/heat` | Done | The baseline: the update step repeated over many time steps. |
 | OpenMP CPU | `./bin/heat` | Done | The same code with its row loop split across CPU threads, so the GPU is compared against a fair multi-threaded CPU. |
-| CUDA GPU | `./bin/heat --impl gpu` | Done, not timed yet | One thread per grid cell, reading neighbors directly from global memory. |
+| CUDA GPU | `./bin/heat --impl gpu` | Done | One thread per grid cell, reading neighbors directly from global memory. |
 
 ## Repository Structure
 
@@ -145,7 +147,7 @@ The options can be given in any order. A missing value or an unknown option prin
 ./bin/heat --impl gpu
 ```
 
-This prints the same grid as the CPU version. The GPU loop is not timed yet, so its time currently shows as `0.000 ms`.
+This prints the same grid as the CPU version, along with two times: `Transfer time` for copying the grids to the GPU and back, and `Time Loop duration` for the time steps alone.
 
 To compare the GPU with the CPU on a grid too large to print:
 
@@ -201,11 +203,11 @@ The large grids miss the bug. At 513, the only skipped row and column are the fi
 
 ## Benchmarking
 
-There are no performance results yet, and the GPU loop is not timed yet. The plan is to:
+There are no benchmark results yet. The plan is to:
 
 - Time several grid sizes, with a warm-up run and the median of repeated runs
 - Compare the GPU with both the single-threaded and the OpenMP CPU versions
-- Report GPU kernel time and host-device transfer time separately
+- Report GPU loop time and host-device transfer time separately
 
 <!--
 BENCHMARKING: fill in after running it.
