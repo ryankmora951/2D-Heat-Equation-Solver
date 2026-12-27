@@ -116,8 +116,11 @@ int main(int argc, char* argv[]) {
         CUDA_CHECK(cudaMalloc(&d_u_new, bytes));
 
         // 2. Copy the starting grid to the GPU
+        auto in_start = std::chrono::steady_clock::now();  // clock reading: in_start
         CUDA_CHECK(cudaMemcpy(d_u, u.data(), bytes, cudaMemcpyHostToDevice));
         CUDA_CHECK(cudaMemcpy(d_u_new, u_new.data(), bytes, cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaDeviceSynchronize());  // wait for GPU
+        auto in_end = std::chrono::steady_clock::now();  // clock reading: in_end
 
         // create the two events
         cudaEvent_t t_start, t_stop;
@@ -139,7 +142,7 @@ int main(int argc, char* argv[]) {
 
         // record stop
         CUDA_CHECK(cudaEventRecord(t_stop));
-        CUDA_CHECK(cudaEventSynchronize(t_stop));
+        CUDA_CHECK(cudaEventSynchronize(t_stop));  // wait for the GPU
         
         // get the time and store it in elapsed_ms
         CUDA_CHECK(cudaEventElapsedTime(&ms, t_start, t_stop));
@@ -150,7 +153,17 @@ int main(int argc, char* argv[]) {
         CUDA_CHECK(cudaEventDestroy(t_stop));
 
         CUDA_CHECK(cudaDeviceSynchronize());   // waits for the GPU until all steps are finished and then reports any errors
+        // clock reading: out_start
+        auto out_start = std::chrono::steady_clock::now();  // clock reading: out_start
         CUDA_CHECK(cudaMemcpy(u_new.data(), d_u, bytes, cudaMemcpyDeviceToHost));   // writes the new grid from the GPU to the CPU
+        auto out_end = std::chrono::steady_clock::now();
+
+        std::chrono::duration<double, std::milli> in = in_end - in_start;      // calculate time for in
+        double in_time = in.count();                                           // count the time for in
+        std::chrono::duration<double, std::milli> out = out_end - out_start;   // calculate time for out
+        double out_time = out.count();
+        double transfer_ms = in_time + out_time;
+        printf("Transfer time: %.3f ms\n", transfer_ms);
 
         // 4. Give the memory back
         CUDA_CHECK(cudaFree(d_u));
