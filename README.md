@@ -1,10 +1,10 @@
 # 2D Heat Equation Solver: C++ and CUDA
 
-A 2D heat diffusion solver using an explicit finite-difference (5-point stencil) scheme. **This project is in progress.** It implements the same algorithm three ways: single-threaded C++, multi-threaded C++ with OpenMP, and a CUDA GPU kernel. All three versions run, and the GPU results match the CPU results to within `1e-5` on four grid sizes. Each version times its own loop, and benchmarks comparing them are next.
+A 2D heat diffusion solver using an explicit finite-difference (5-point stencil) scheme. It implements the same algorithm three ways: single-threaded C++, multi-threaded C++ with OpenMP, and a CUDA GPU kernel. The GPU results match the CPU results to within `1e-5` on four grid sizes. On a 4096 x 4096 grid, the GPU is 4.4 times faster than 24 CPU threads and 14.4 times faster than one, not counting transfers.
 
-I'm building this project to learn C++, GPU programming, performance measurement, and the Linux tooling used in HPC workflows. Stencil computations are a core pattern in scientific computing (PDE solvers, image processing, simulations), which makes them a good way to study how memory access affects performance.
+I built this project to learn C++, GPU programming, performance measurement, and the Linux tooling used in HPC workflows. Stencil computations are a core pattern in scientific computing (PDE solvers, image processing, simulations), which makes them a good way to study how memory access affects performance.
 
-<!-- Once you have a chart, add it here: ![Runtime comparison](results/runtime.png) -->
+![Time for 5000 steps on three grid sizes, for one CPU thread, OpenMP and the GPU](results/runtime.png)
 
 ## Status
 
@@ -15,7 +15,7 @@ I'm building this project to learn C++, GPU programming, performance measurement
 - [x] CUDA kernel (one thread per cell, global memory)
 - [x] Validation of GPU output against the CPU version
 - [x] GPU timing, with loop and transfer times reported separately
-- [ ] Benchmark script and results
+- [x] Benchmark script and results
 
 ## The Problem
 
@@ -56,6 +56,7 @@ All versions are in `src/main.cu` and share the same setup, starting grid, and o
 - Only the time loop is timed (`std::chrono::steady_clock`), so setup and printing are not included.
 - The implementation, grid size, and number of steps come from the command line. The grid is printed only when it is 16 x 16 or smaller.
 - The update's row loop is parallelized with OpenMP (`#pragma omp parallel for`). Each row reads only `u` and writes only its own cells of `u_new`, so rows can be split across threads safely. The swap stays outside the parallel loop and runs once per step.
+- Extremely small (subnormal) numbers are treated as 0, because they slow the CPU down a lot. See [Benchmarking](#benchmarking).
 
 **CUDA version**
 
@@ -85,6 +86,12 @@ All versions are in `src/main.cu` and share the same setup, starting grid, and o
 │   └── hello.cu       # CUDA smoke test
 ├── include/
 │   └── cuda_check.h   # CUDA_CHECK error-checking macro
+├── scripts/
+│   ├── run_benchmarks.sh   # Times every version and writes the CSV
+│   └── plot_results.py     # Prints the results table and draws the chart
+├── results/
+│   ├── benchmark.csv  # Every timed run
+│   └── runtime.png    # The chart above
 ├── Makefile           # Builds the solver and the CUDA smoke test
 ├── LICENSE
 └── README.md
@@ -97,6 +104,7 @@ All versions are in `src/main.cu` and share the same setup, starting grid, and o
 - CUDA Toolkit (developed with 13.1)
 - `g++` with C++17 and OpenMP support
 - `make`
+- Python 3 with `matplotlib` (only for the chart)
 
 **Note on newer Ubuntu releases:** CUDA 13.1 failed to compile with glibc 2.43 on my machine, with an "exception specification is incompatible" error for `rsqrt` and `rsqrtf`. I worked around it by adding `noexcept (true)` to those two declarations in CUDA's `crt/math_functions.h`, after backing up the file.
 
@@ -203,52 +211,54 @@ The large grids miss the bug. At 513, the only skipped row and column are the fi
 
 ## Benchmarking
 
-There are no benchmark results yet. The plan is to:
+Each version ran 5000 steps on each grid size. The times below are the median of 5 runs, after one warm-up run that was thrown away.
 
-- Time several grid sizes, with a warm-up run and the median of repeated runs
-- Compare the GPU with both the single-threaded and the OpenMP CPU versions
-- Report GPU loop time and host-device transfer time separately
+| Grid size | Version | Time (ms) | Speedup vs. 1 thread | Speedup vs. OpenMP |
+|---|---|---|---|---|
+| 1024 x 1024 | CPU, 1 thread | 1005.6 | 1.0x | |
+| 1024 x 1024 | CPU, OpenMP (24 threads) | 116.4 | 8.6x | 1.0x |
+| 1024 x 1024 | GPU, loop only | 98.1 | 10.3x | 1.2x |
+| 1024 x 1024 | GPU, loop + transfers | 99.8 | 10.1x | 1.2x |
+| 2048 x 2048 | CPU, 1 thread | 6427.4 | 1.0x | |
+| 2048 x 2048 | CPU, OpenMP (24 threads) | 583.0 | 11.0x | 1.0x |
+| 2048 x 2048 | GPU, loop only | 295.9 | 21.7x | 2.0x |
+| 2048 x 2048 | GPU, loop + transfers | 301.3 | 21.3x | 1.9x |
+| 4096 x 4096 | CPU, 1 thread | 38326.4 | 1.0x | |
+| 4096 x 4096 | CPU, OpenMP (24 threads) | 11777.0 | 3.3x | 1.0x |
+| 4096 x 4096 | GPU, loop only | 2653.3 | 14.4x | 4.4x |
+| 4096 x 4096 | GPU, loop + transfers | 2674.2 | 14.3x | 4.4x |
 
-<!--
-BENCHMARKING: fill in after running it.
+"Loop + transfers" adds the time to copy the grids to the GPU and the result back.
 
-    ./scripts/run_benchmarks.sh      # writes results/benchmark.csv
-    python3 scripts/plot_results.py  # writes results/runtime.png
+**Why the GPU's lead grows with the grid.** Each update does little math for the data it reads, so speed depends mostly on how fast data can be moved. The two grids take about 8 MB at 1024, 34 MB at 2048, and 134 MB at 4096. The CPU has 36 MB of L3 cache, so the two smaller sizes fit and the CPU keeps up. At 4096, both processors have to use their main memory, and the GPU's is faster. This is the most likely explanation from the sizes and times. I have not confirmed it with a profiler.
 
-- Grid sizes: [1024, 2048, 4096] (N x N); steps: [N]
-- Each configuration is run [N] times and the median is reported
-- A warm-up run is performed before timing
-- CPU time measured with `std::chrono`; GPU kernel time measured with `cudaEvent_t`
-- Host-device transfer time is reported separately from kernel time
-- Laptop plugged in, power mode: [___]
+**A problem I fixed first.** In my first benchmark, one CPU thread took longer per cell at 2048 than at 4096, which did not make sense. Far from the hot square, the temperatures are so close to 0 that they become subnormal numbers, which are very slow for the CPU to work with. The CPU version now treats them as 0. The results still match, but OpenMP became about 7 times faster at 2048, and the GPU's lead over it there dropped from 14.2x to 2.0x. The table above was measured after the fix.
 
-**Runtime at [N x N], [steps] steps**
+**Limits of these numbers**
 
-| Implementation | Time (ms) | Speedup vs. single-thread CPU |
-|---|---|---|
-| CPU (single-thread) | [ ] | 1.0x |
-| CPU (OpenMP, [ ] threads) | [ ] | [ ]x |
-| GPU (kernel only) | [ ] | [ ]x |
-| GPU (kernel + transfers) | [ ] | [ ]x |
+- The GPU's times at 1024 x 1024 fell into two groups, about 73 ms and about 99 ms, so its 1.2x lead there is only approximate.
+- These are results from one laptop. Heat and power settings can change them.
+- Setup: plugged in, Lenovo Performance mode, 105 W GPU power limit, other apps closed.
 
-- [State clearly whether each GPU number includes host-device transfers.]
-- Measurements come from a laptop GPU, so thermal and power behavior may add run-to-run variation.
--->
+To repeat the benchmark:
+
+```bash
+./scripts/run_benchmarks.sh          # writes results/benchmark.csv
+python3 scripts/plot_results.py      # prints the table and draws results/runtime.png
+```
 
 ## Development Environment
 
 | | |
 |---|---|
-| CPU | Intel Core Ultra 9 275HX (24 cores, 24 threads) |
+| CPU | Intel Core Ultra 9 275HX (24 cores, 24 threads, 36 MB L3 cache) |
 | GPU | NVIDIA GeForce RTX 5060 Laptop GPU (compute capability 12.0, 8 GB) |
 | OS | Ubuntu under WSL2 on Windows 11 |
 | NVIDIA driver | 616.56 |
 | CUDA Toolkit | 13.1 |
 | C++ compiler | g++ 15.2.0 (used by `nvcc` for the CPU code) |
 
-<!-- Add before benchmarking: laptop power mode -->
-
-## What I've Learned So Far
+## What I've Learned
 
 - Storing a 2D grid in a 1D array keeps it contiguous in memory, and a cell's neighbors are at `i - 1`, `i + 1`, `i - N`, and `i + N`
 - Updating a single grid in place would mix old and new values, so the solver needs two grids
@@ -259,6 +269,7 @@ BENCHMARKING: fill in after running it.
 - The CPU and GPU have separate memories. `d_u` holds a GPU address, so a CPU loop that reads `d_u[i]` crashes; the data has to come back through `cudaMemcpy` first
 - CPU loops become checks on the GPU: the loops only visit valid cells, but GPU threads also land on the edges and past the grid, so each one has to test its own position
 - A larger test is not always a better one: with a deliberately wrong block count, my two largest grids still passed validation
+- A result that looks too good is worth checking: most of the GPU's first lead at 2048 x 2048 came from a problem that slowed down the CPU
 
 ## Limitations and Future Work
 

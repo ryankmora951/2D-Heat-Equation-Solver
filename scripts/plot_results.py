@@ -70,14 +70,15 @@ for version, (name, color) in VERSIONS.items():
                 textcoords="offset points", va="center", color=INK, fontsize=10)
     for x, t in zip(positions, times):
         text = f"{t / 1000:.1f} s" if t >= 1000 else f"{t:.0f} ms"
-        ax.annotate(text, (x, t), xytext=(0, 9), textcoords="offset points",
-                    ha="center", color=MUTED, fontsize=9,
+        above = version != "gpu"    # GPU labels go below, so they never cover OpenMP's
+        ax.annotate(text, (x, t), xytext=(0, 9 if above else -9), textcoords="offset points",
+                    ha="center", va="bottom" if above else "top", color=MUTED, fontsize=9,
                     bbox=dict(facecolor="white", edgecolor="none", pad=1), zorder=1.5)
 
 ax.set_yscale("log")                # times range from milliseconds to many seconds
 ax.yaxis.set_major_formatter(
     lambda ms, _: f"{ms / 1000:g} s" if ms >= 1000 else f"{ms:g} ms")
-ax.margins(y=0.12)
+ax.margins(y=0.14)
 ax.set_xlim(-0.25, len(sizes) - 1 + 0.75)
 ax.set_xticks(positions, [f"{s} x {s}" for s in sizes])
 ax.set_xlabel("Grid size", color=MUTED)
