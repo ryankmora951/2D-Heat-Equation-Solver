@@ -54,7 +54,7 @@ int main(int argc, char* argv[]) {
     for (int i = 1; i < argc; i ++) {
         if (std::string(argv[i]) == ("--size") && i+1 < argc) {    // i + 1 < argc checks there is another value in the argv length, where argc is the length of argv
             N = std::stoi(argv[i+1]);     // std::stoi(argv[i+1]) converts the string value in argv into an int to be stored in N
-            i++;   // increments pas the next step for the number and not the string
+            i++;   // increments past the next step for the number and not the string
         }
         else if (std::string(argv[i]) == ("--impl") && i+1 < argc) {   // checks for --impl to implement the cpu, as well as an existing argument afterwards to set to processor
             processor = argv[i+1];
