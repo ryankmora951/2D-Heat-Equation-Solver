@@ -7,6 +7,8 @@
 #include <omp.h>
 #include "cuda_check.h"
 #include <cmath>
+#include <xmmintrin.h>
+#include <pmmintrin.h>
 
 __global__ void heat_step(const float* oldGrid, float* newGrid, int N, float r) {
     // replaces the loop needed for the CPU due to each thread having its own coordinates
@@ -22,9 +24,15 @@ __global__ void heat_step(const float* oldGrid, float* newGrid, int N, float r) 
 } 
 
 void run_cpu(std::vector<float>& u, std::vector<float>& u_new, int N, int steps, float r) {
+    // treat extremely tiny (subnormal) numbers as 0, since they slow the CPU down                  
+    #pragma omp parallel
+    {
+        _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
+        _MM_SET_DENORMALS_ZERO_MODE(_MM_DENORMALS_ZERO_ON);
+    }
     // time loop
     for (int s = 0; s < steps; s++) {                                                                                                           
-        std::swap(u, u_new);      // swap u with u_new to save time, rather than copy                                                           
+        std::swap(u, u_new);      // swap u with u_new to save time, rather than copy                                 
         #pragma omp parallel for  // parallelizes the row loop in the time loop, which speeds it up for a big N, but slows for smaller N        
         for (int row = 1; row < N-1; row++) {      // only uses values except the edges, so row and col start at 1 and end right before 7 at 6. 
             for (int col = 1; col < N-1; col++)  {  // same as row                                                                              
