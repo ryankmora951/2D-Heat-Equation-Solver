@@ -1,8 +1,7 @@
-#include <cstdio>    // C++ preprocessor directive that brings in the C-style standard input/output library; adapted from <stdio.h> and provides std streams and constants, and file I/O
-#include <vector>    // C++ preprocessor directive that brings the Standard Library's dynamic array container
+#include <cstdio>    // printf
+#include <vector>    // std::vector
 #include <utility>   // used for swap
 #include <chrono>
-#include <iostream>
 #include <string>
 #include <omp.h>
 #include "cuda_check.h"
@@ -34,7 +33,7 @@ void run_cpu(std::vector<float>& u, std::vector<float>& u_new, int N, int steps,
     for (int s = 0; s < steps; s++) {                                                                                                           
         std::swap(u, u_new);      // swap u with u_new to save time, rather than copy                                 
         #pragma omp parallel for  // parallelizes the row loop in the time loop, which speeds it up for a big N, but slows for smaller N        
-        for (int row = 1; row < N-1; row++) {      // only uses values except the edges, so row and col start at 1 and end right before 7 at 6. 
+        for (int row = 1; row < N-1; row++) {      // only uses values except the edges, so row and col skip the fixed edges
             for (int col = 1; col < N-1; col++)  {  // same as row                                                                              
                 float newVal = (u[N * row + col] + r * (u[N * row + col - N] +                                                                  
                                 u[N * row + col + N] + u[N * row + col - 1] +                                                                   
@@ -117,7 +116,7 @@ int main(int argc, char* argv[]) {
     else {
         size_t bytes = N * N * sizeof(float);  // size of one grid
 
-        // 1. Reserver GPU memory
+        // 1. Reserve GPU memory
         float* d_u = nullptr;
         CUDA_CHECK(cudaMalloc(&d_u, bytes));
         float* d_u_new = nullptr;
@@ -161,7 +160,7 @@ int main(int argc, char* argv[]) {
         CUDA_CHECK(cudaEventDestroy(t_stop));
 
         CUDA_CHECK(cudaDeviceSynchronize());   // waits for the GPU until all steps are finished and then reports any errors
-        // clock reading: out_start
+        
         auto out_start = std::chrono::steady_clock::now();  // clock reading: out_start
         CUDA_CHECK(cudaMemcpy(u_new.data(), d_u, bytes, cudaMemcpyDeviceToHost));   // writes the new grid from the GPU to the CPU
         auto out_end = std::chrono::steady_clock::now();
